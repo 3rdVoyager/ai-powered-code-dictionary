@@ -1,7 +1,7 @@
 {
   "name": "ai-powered-code-dictionary",
   "displayName": "AI-Powered Code Dictionary",
-  "description": "This extension allows for the highlighting of simple elements in VS Code and sending a request to a custom API for a short explaination and an example of it's usage. For beginner programmers who are learning programming and need help when encountering new elements they've never seen before.",
+  "description": "Hover over unfamiliar code elements to get an instant plain-English explanation with a code example. Perfect for beginner programmers learning HTML, CSS, JavaScript, and more.",
   "version": "0.0.1",
   "engines": {
     "vscode": "^1.125.0"
@@ -10,11 +10,49 @@
     "Other"
   ],
   "activationEvents": [
-    "onLanguage:html",
-    "onLanguage:css"
+    "onStartupFinished"
   ],
   "main": "./extension.js",
-  "contributes": {},
+  "contributes": {
+    "commands": [
+      {
+        "command": "ai-powered-code-dictionary.setApiKey",
+        "title": "AI Dictionary: Set Groq API Key"
+      },
+      {
+        "command": "ai-powered-code-dictionary.clearApiKey",
+        "title": "AI Dictionary: Clear Groq API Key"
+      },
+      {
+        "command": "ai-powered-code-dictionary.deepDive",
+        "title": "AI Dictionary: Show Detailed Explanation"
+      }
+    ],
+    "configuration": {
+      "title": "AI-Powered Code Dictionary",
+      "properties": {
+        "ai-powered-code-dictionary.model": {
+          "type": "string",
+          "default": "llama-3.1-8b-instant",
+          "enum": [
+            "llama-3.1-8b-instant",
+            "llama-3.3-70b-versatile",
+            "mixtral-8x7b-32768",
+            "gemma2-9b-it"
+          ],
+          "description": "The Groq AI model to use for code explanations."
+        },
+        "ai-powered-code-dictionary.languages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": ["html", "css", "javascript", "typescript", "python"],
+          "description": "Languages for which the hover dictionary is active."
+        }
+      }
+    }
+  },
   "scripts": {
     "lint": "eslint .",
     "pretest": "npm run lint",

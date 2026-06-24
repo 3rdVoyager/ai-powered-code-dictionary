@@ -11,7 +11,10 @@
 			"request": "launch",
 			"args": [
 				"--extensionDevelopmentPath=${workspaceFolder}"
-			]
+			],
+			"env": {
+				"GROQ_API_KEY": "${env:GROQ_API_KEY}"
+			}
 		}
 	]
 }
