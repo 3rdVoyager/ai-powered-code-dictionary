@@ -26,6 +26,10 @@
       {
         "command": "ai-powered-code-dictionary.deepDive",
         "title": "AI Dictionary: Show Detailed Explanation"
+      },
+      {
+        "command": "ai-powered-code-dictionary.explainSnippet",
+        "title": "AI Dictionary: Explain Code Snippet"
       }
     ],
     "configuration": {
@@ -47,7 +51,13 @@
           "items": {
             "type": "string"
           },
-          "default": ["html", "css", "javascript", "typescript", "python"],
+          "default": [
+            "html",
+            "css",
+            "javascript",
+            "typescript",
+            "python"
+          ],
           "description": "Languages for which the hover dictionary is active."
         }
       }
@@ -64,7 +74,8 @@
     "@types/vscode": "^1.125.0",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.0.0",
-    "eslint": "^10.5.0"
+    "eslint": "^10.5.0",
+    "vsce": "^2.15.0"
   },
   "overrides": {
     "diff": "^8.0.4",

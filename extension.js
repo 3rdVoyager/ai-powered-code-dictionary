@@ -27,46 +27,112 @@ function activate(context) {
   }
 
   // ---------------------------------------------------------------
-  // Helper: get a cached hover or null
+  // Helper: get a full word including surrounding HTML < >
   // ---------------------------------------------------------------
-  function getCachedHover(word) {
-    const cached = responseCache.get(word);
+  function getWordAtPosition(document, position) {
+    // Try to detect if we're inside angle brackets (HTML tags/attributes)
+    const textBefore = document.getText(
+      new vscode.Range(
+        new vscode.Position(position.line, Math.max(0, position.character - 10)),
+        position
+      )
+    );
+    const textAfter = document.getText(
+      new vscode.Range(
+        position,
+        new vscode.Position(position.line, Math.min(document.lineAt(position.line).text.length, position.character + 10))
+      )
+    );
+
+    // Check if we're inside angle brackets
+    const angleBracketBefore = textBefore.lastIndexOf("<");
+    const angleBracketAfter = textAfter.indexOf(">");
+    const closingBracketBefore = textBefore.lastIndexOf(">");
+    const closingBracketAfter = textAfter.indexOf("<");
+
+    // If we're between < and >, capture the full tag including brackets
+    const isInsideTag =
+      angleBracketBefore !== -1 &&
+      angleBracketAfter !== -1 &&
+      (closingBracketBefore === -1 || angleBracketBefore > closingBracketBefore) &&
+      (closingBracketAfter === -1 || angleBracketAfter < closingBracketAfter);
+
+    if (isInsideTag) {
+      // Expand to include the angle brackets
+      const startPos = new vscode.Position(
+        position.line,
+        Math.max(0, position.character - textBefore.length + angleBracketBefore)
+      );
+      const endPos = new vscode.Position(
+        position.line,
+        position.character + angleBracketAfter + 1
+      );
+      const range = new vscode.Range(startPos, endPos);
+      return {
+        word: document.getText(range),
+        range: range,
+      };
+    }
+
+    // Fall back to default word range
+    const range = document.getWordRangeAtPosition(position);
+    if (!range) return null;
+    return {
+      word: document.getText(range),
+      range: range,
+    };
+  }
+
+  // ---------------------------------------------------------------
+  // Cache helpers
+  // ---------------------------------------------------------------
+  function getCachedHover(cacheKey) {
+    const cached = responseCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
       return cached.hover;
     }
-    if (cached) responseCache.delete(word);
+    if (cached) responseCache.delete(cacheKey);
     return null;
   }
 
-  function setCachedHover(word, hover) {
-    responseCache.set(word, { hover, timestamp: Date.now() });
+  function setCachedHover(cacheKey, hover) {
+    responseCache.set(cacheKey, { hover, timestamp: Date.now() });
   }
 
-  function getCachedDeepDive(word) {
-    const cached = deepDiveCache.get(word);
+  function getCachedDeepDive(cacheKey) {
+    const cached = deepDiveCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
       return cached.content;
     }
-    if (cached) deepDiveCache.delete(word);
+    if (cached) deepDiveCache.delete(cacheKey);
     return null;
   }
 
-  function setCachedDeepDive(word, content) {
-    deepDiveCache.set(word, { content, timestamp: Date.now() });
+  function setCachedDeepDive(cacheKey, content) {
+    deepDiveCache.set(cacheKey, { content, timestamp: Date.now() });
   }
 
   // ---------------------------------------------------------------
-  // Build prompts
+  // Build prompts (now with language context)
   // ---------------------------------------------------------------
-  function buildQuickPrompt(word) {
+  function buildQuickPrompt(word, languageId) {
     return {
       messages: [
         {
           role: "system",
-          content:
-            "You are a beginner-friendly coding dictionary. Explain the code element, attribute, or keyword provided. Respond EXACTLY in this Markdown format (no extra text before or after):\n\n**What it is:** One sentence plain-English explanation.\n\n**Example:**\n```\n[2-3 line code example showing real usage]\n```",
+          content: `You are a beginner-friendly coding dictionary for ${languageId}. Explain the code element, attribute, or keyword provided. Respond EXACTLY in this Markdown format (no extra text before or after):
+
+**What it is:** One sentence plain-English explanation.
+
+**Example:**
+\`\`\`${languageId}
+[2-3 line code example showing real usage in ${languageId}]
+\`\`\``,
         },
-        { role: "user", content: `Explain: ${word}` },
+        {
+          role: "user",
+          content: `In ${languageId}, explain: ${word}`,
+        },
       ],
       model: vscode.workspace
         .getConfiguration("ai-powered-code-dictionary")
@@ -75,15 +141,72 @@ function activate(context) {
     };
   }
 
-  function buildDeepDivePrompt(word) {
+  function buildDeepDivePrompt(word, languageId) {
     return {
       messages: [
         {
           role: "system",
-          content:
-            "You are an expert coding educator. Provide a detailed, beginner-friendly explanation of the code element, attribute, or keyword provided. Use this exact Markdown structure:\n\n## What is it?\nTwo to three sentences explaining what it is in plain English.\n\n## Syntax\nShow the general syntax/pattern in a code block.\n\n## Example\nA practical code example in a code block.\n\n## Common Use Cases\n- Bullet point 1\n- Bullet point 2\n- Bullet point 3\n\n## Common Mistakes\n- Bullet point 1\n- Bullet point 2\n\n## Related Concepts\n- Comma-separated list of related elements or keywords\n\nBe thorough but still beginner-friendly. Use plain English.",
+          content: `You are an expert coding educator for ${languageId}. Provide a detailed, beginner-friendly explanation of the code element, attribute, or keyword provided. Use this exact Markdown structure:
+
+## What is it?
+Two to three sentences explaining what it is in plain English.
+
+## Syntax
+Show the general syntax/pattern in a ${languageId} code block.
+
+## Example
+A practical ${languageId} code example in a code block.
+
+## Common Use Cases
+- Bullet point 1
+- Bullet point 2
+- Bullet point 3
+
+## Common Mistakes
+- Bullet point 1
+- Bullet point 2
+
+## Related Concepts
+- Comma-separated list of related elements or keywords
+
+Be thorough but still beginner-friendly. Use plain English.`,
         },
-        { role: "user", content: `Explain in detail: ${word}` },
+        {
+          role: "user",
+          content: `In ${languageId}, explain in detail: ${word}`,
+        },
+      ],
+      model: "llama-3.3-70b-versatile",
+      max_tokens: 1000,
+    };
+  }
+
+  function buildExplainSnippetPrompt(code, languageId) {
+    return {
+      messages: [
+        {
+          role: "system",
+          content: `You are a beginner-friendly coding tutor. The user has highlighted a snippet of ${languageId} code and wants it explained. Break it down simply.
+
+Use this Markdown format (no extra text before or after):
+
+## What this code does
+One paragraph plain-English explanation of what this code accomplishes.
+
+## Line-by-line breakdown
+\`\`\`${languageId}
+[The snippet with inline comments on each line explaining what it does]
+\`\`\`
+
+## Key concepts used
+- Bullet list of important concepts, keywords, or functions in the snippet
+
+Keep explanations beginner-friendly. Assume the user is new to coding.`,
+        },
+        {
+          role: "user",
+          content: `Explain this ${languageId} code snippet:\n\n\`\`\`${languageId}\n${code}\n\`\`\``,
+        },
       ],
       model: "llama-3.3-70b-versatile",
       max_tokens: 1000,
@@ -164,17 +287,117 @@ function activate(context) {
   context.subscriptions.push(clearKeyDisposable);
 
   // ---------------------------------------------------------------
+  // Command: explain selected code snippet
+  // ---------------------------------------------------------------
+  const explainSnippetDisposable = vscode.commands.registerCommand(
+    "ai-powered-code-dictionary.explainSnippet",
+    async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor) {
+        vscode.window.showWarningMessage("No active editor to explain.");
+        return;
+      }
+
+      const selection = editor.selection;
+      const code = editor.document.getText(selection);
+      if (!code || code.trim() === "") {
+        vscode.window.showWarningMessage(
+          "Select some code first, then run 'Explain Code Snippet'."
+        );
+        return;
+      }
+
+      const languageId = editor.document.languageId;
+      const apiKey = await getApiKey();
+      if (!apiKey) {
+        const action = await vscode.window.showWarningMessage(
+          "AI Dictionary needs a Groq API key to explain code.",
+          "Set API Key"
+        );
+        if (action === "Set API Key") {
+          vscode.commands.executeCommand(
+            "ai-powered-code-dictionary.setApiKey"
+          );
+        }
+        return;
+      }
+
+      // Show loading indicator
+      vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: "AI Dictionary: Explaining code snippet...",
+          cancellable: false,
+        },
+        async () => {
+          try {
+            const groq = createGroqClient(apiKey);
+            const chatCompletion = await groq.chat.completions.create(
+              buildExplainSnippetPrompt(code, languageId)
+            );
+
+            const content =
+              chatCompletion.choices[0]?.message?.content ||
+              "No explanation found.";
+
+            showSnippetPanel(content, languageId);
+          } catch (error) {
+            console.error("Groq Explain Snippet Error:", error);
+
+            let msg = "Could not explain code snippet.";
+            if (error.status === 401) {
+              msg =
+                "Invalid API key. Use the 'Set Groq API Key' command to update it.";
+            } else if (error.status === 429) {
+              msg = "Rate limited. Please wait a moment and try again.";
+            } else if (error.code === "ENOTFOUND") {
+              msg = "No internet connection. Check your network.";
+            }
+
+            vscode.window.showErrorMessage(`AI Dictionary: ${msg}`);
+          }
+        }
+      );
+    }
+  );
+  context.subscriptions.push(explainSnippetDisposable);
+
+  // ---------------------------------------------------------------
   // Command: deep dive — opens a detailed explanation in a panel
   // ---------------------------------------------------------------
   const deepDiveDisposable = vscode.commands.registerCommand(
     "ai-powered-code-dictionary.deepDive",
-    async (word) => {
+    async (word, languageId) => {
+      // If invoked from command palette with no args, get from active editor
+      if (!word) {
+        const editor = vscode.window.activeTextEditor;
+        if (editor) {
+          const position = editor.selection.active;
+          const result = getWordAtPosition(editor.document, position);
+          if (result) {
+            word = result.word;
+            languageId = editor.document.languageId;
+          }
+        }
+      }
+
       if (!word || word.trim() === "") {
         vscode.window.showWarningMessage(
           "No code element selected for deep dive."
         );
         return;
       }
+
+      // If languageId wasn't passed, try to get it from the active editor
+      if (!languageId) {
+        const editor = vscode.window.activeTextEditor;
+        if (editor) {
+          languageId = editor.document.languageId;
+        }
+      }
+      languageId = languageId || "code";
+
+      const cacheKey = `deepdive:${languageId}:${word}`;
 
       const apiKey = await getApiKey();
       if (!apiKey) {
@@ -191,7 +414,7 @@ function activate(context) {
       }
 
       // Check cache
-      const cached = getCachedDeepDive(word);
+      const cached = getCachedDeepDive(cacheKey);
       if (cached) {
         showDeepDivePanel(word, cached);
         return;
@@ -208,14 +431,14 @@ function activate(context) {
           try {
             const groq = createGroqClient(apiKey);
             const chatCompletion = await groq.chat.completions.create(
-              buildDeepDivePrompt(word)
+              buildDeepDivePrompt(word, languageId)
             );
 
             const content =
               chatCompletion.choices[0]?.message?.content ||
               "No explanation found.";
 
-            setCachedDeepDive(word, content);
+            setCachedDeepDive(cacheKey, content);
             showDeepDivePanel(word, content);
           } catch (error) {
             console.error("Groq Deep Dive API Error:", error);
@@ -239,7 +462,7 @@ function activate(context) {
   context.subscriptions.push(deepDiveDisposable);
 
   // ---------------------------------------------------------------
-  // Helper: show a webview panel with deep dive content
+  // Helpers: show webview panels
   // ---------------------------------------------------------------
   function showDeepDivePanel(word, content) {
     const panel = vscode.window.createWebviewPanel(
@@ -291,13 +514,73 @@ function activate(context) {
     li {
       margin-bottom: 4px;
     }
-    .header-link {
-      font-size: 0.7em;
-      color: var(--vscode-descriptionForeground, #888);
-      margin-left: 10px;
-    }
   </style>
   <title>AI Dictionary: ${escapeHtml(word)}</title>
+</head>
+<body>
+  ${renderMarkdown(content)}
+</body>
+</html>`;
+
+    panel.reveal(vscode.ViewColumn.Beside);
+  }
+
+  function showSnippetPanel(content, languageId) {
+    const panel = vscode.window.createWebviewPanel(
+      "aiDictionarySnippet",
+      "AI Dictionary: Code Explanation",
+      vscode.ViewColumn.Beside,
+      { enableScripts: false }
+    );
+
+    const title = languageId
+      ? `Code Explanation (${languageId})`
+      : "Code Explanation";
+
+    panel.webview.html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      padding: 20px;
+      max-width: 800px;
+      margin: 0 auto;
+      line-height: 1.6;
+      color: var(--vscode-editor-foreground, #ccc);
+      background: var(--vscode-editor-background, #1e1e1e);
+    }
+    h1 {
+      border-bottom: 2px solid var(--vscode-textLink-foreground, #4da6ff);
+      padding-bottom: 8px;
+      font-size: 1.5em;
+    }
+    h2 {
+      margin-top: 24px;
+      color: var(--vscode-textLink-foreground, #4da6ff);
+      font-size: 1.2em;
+    }
+    pre {
+      background: var(--vscode-textBlockQuote-background, #2d2d2d);
+      border-left: 3px solid var(--vscode-textLink-foreground, #4da6ff);
+      padding: 12px;
+      border-radius: 4px;
+      overflow-x: auto;
+    }
+    code {
+      font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
+      font-size: 0.9em;
+    }
+    ul {
+      padding-left: 20px;
+    }
+    li {
+      margin-bottom: 4px;
+    }
+  </style>
+  <title>${escapeHtml(title)}</title>
 </head>
 <body>
   ${renderMarkdown(content)}
@@ -311,7 +594,6 @@ function activate(context) {
   // Simple Markdown → HTML renderer (safe, no scripts)
   // ---------------------------------------------------------------
   function escapeHtml(text) {
-    // Use numeric entities to avoid auto-formatting issues
     var amp = String.fromCharCode(38) + "amp;";
     var lt = String.fromCharCode(38) + "lt;";
     var gt = String.fromCharCode(38) + "gt;";
@@ -324,27 +606,22 @@ function activate(context) {
   }
 
   function renderMarkdown(md) {
-    // Split into lines and process block by block
     const lines = md.split("\n");
     let html = "";
     let inCodeBlock = false;
     let codeContent = "";
-    let codeLang = "";
     let inList = false;
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
 
-      // Code block handling
       if (line.trim().startsWith("```")) {
         if (inCodeBlock) {
           html += `<pre><code>${escapeHtml(codeContent.trimEnd())}</code></pre>\n`;
           codeContent = "";
-          codeLang = "";
           inCodeBlock = false;
         } else {
           inCodeBlock = true;
-          codeLang = line.trim().slice(3).trim();
         }
         continue;
       }
@@ -354,13 +631,11 @@ function activate(context) {
         continue;
       }
 
-      // Close any open list
       if (inList && !line.startsWith("- ") && !line.startsWith("* ")) {
         html += "</ul>\n";
         inList = false;
       }
 
-      // Headings
       if (line.startsWith("## ")) {
         html += `<h2>${escapeHtml(line.slice(3).trim())}</h2>\n`;
         continue;
@@ -370,14 +645,12 @@ function activate(context) {
         continue;
       }
 
-      // Bold with colon (e.g., "**What it is:**")
       const boldMatch = line.match(/^\*\*(.+?):\*\*(.*)$/);
       if (boldMatch) {
         html += `<p><strong>${escapeHtml(boldMatch[1])}:</strong>${escapeHtml(boldMatch[2])}</p>\n`;
         continue;
       }
 
-      // List items
       if (line.startsWith("- ") || line.startsWith("* ")) {
         if (!inList) {
           html += "<ul>\n";
@@ -387,7 +660,6 @@ function activate(context) {
         continue;
       }
 
-      // Regular paragraph
       if (line.trim() === "") {
         continue;
       }
@@ -395,7 +667,6 @@ function activate(context) {
       html += `<p>${escapeHtml(line.trim())}</p>\n`;
     }
 
-    // Close any open blocks
     if (inCodeBlock) {
       html += `<pre><code>${escapeHtml(codeContent.trimEnd())}</code></pre>\n`;
     }
@@ -445,15 +716,17 @@ function activate(context) {
 
     hoverDisposable = vscode.languages.registerHoverProvider(languages, {
       async provideHover(document, position, token) {
-        const range = document.getWordRangeAtPosition(position);
-        const word = document.getText(range);
-
-        if (!word || word.trim() === "") {
+        const result = getWordAtPosition(document, position);
+        if (!result || !result.word || result.word.trim() === "") {
           return;
         }
 
+        const word = result.word;
+        const languageId = document.languageId;
+        const cacheKey = `hover:${languageId}:${word}`;
+
         // Check cache first
-        const cached = getCachedHover(word);
+        const cached = getCachedHover(cacheKey);
         if (cached) {
           return cached;
         }
@@ -472,7 +745,7 @@ function activate(context) {
         try {
           const groq = createGroqClient(apiKey);
           const chatCompletion = await groq.chat.completions.create(
-            buildQuickPrompt(word)
+            buildQuickPrompt(word, languageId)
           );
 
           const explanation =
@@ -480,15 +753,16 @@ function activate(context) {
             "No explanation found.";
 
           // Append a clickable "deep dive" link at the bottom
+          const args = JSON.stringify([word, languageId]);
           const markdownText = new vscode.MarkdownString(
             explanation +
-              `\n\n---\n[🔍 Show detailed explanation](command:ai-powered-code-dictionary.deepDive?${encodeURIComponent(JSON.stringify([word]))})`
+              `\n\n---\n[🔍 Show detailed explanation](command:ai-powered-code-dictionary.deepDive?${encodeURIComponent(args)})`
           );
           markdownText.isTrusted = true;
 
           const hover = new vscode.Hover(markdownText);
 
-          setCachedHover(word, hover);
+          setCachedHover(cacheKey, hover);
           return hover;
         } catch (error) {
           console.error("Groq API Error:", error);

@@ -1,65 +1,64 @@
-# ai-powered-code-dictionary README
+# AI-Powered Code Dictionary
 
-This is the README for your extension "ai-powered-code-dictionary". After writing up a brief description, we recommend including the following sections.
+Hover over unfamiliar code elements to get an instant plain-English explanation with a code example. Perfect for beginner programmers learning HTML, CSS, JavaScript, and more.
 
 ## Features
 
-Describe specific features of your extension including screenshots of your extension in action. Image paths are relative to this README file.
-
-For example if there is an image subfolder under your extension project workspace:
-
-\!\[feature X\]\(images/feature-x.png\)
-
-> Tip: Many popular extensions utilize animations. This is an excellent way to show off your extension! We recommend short, focused animations that are easy to follow.
+- **🔍 Hover to learn** — Hover over any HTML tag, CSS property, JavaScript function, or Python keyword to see a quick definition and code example instantly.
+- **📖 Deep dive** — Click the "Show detailed explanation" link in the hover tooltip to open a side panel with full syntax, use cases, common mistakes, and related concepts.
+- **🔐 Your own API key** — Set your Groq API key securely via the Command Palette. Nothing is hardcoded or sent to anyone else.
+- **⚙️ Customizable** — Choose which AI model to use and which languages trigger the hover (HTML, CSS, JavaScript, TypeScript, Python by default).
+- **💾 Cached** — Explanations are cached for 5 minutes so re-hovering the same word is instant.
 
 ## Requirements
 
-If you have any requirements or dependencies, add a section describing those and how to install and configure them.
+- A free [Groq API key](https://console.groq.com/keys) (sign up takes 30 seconds)
+- Visual Studio Code 1.125.0 or higher
+
+## Setup
+
+1. **Install the extension** from the VS Code Marketplace or by running `code --install-extension ai-powered-code-dictionary.vsix`
+2. **Set your API key** by opening the Command Palette (`Ctrl+Shift+P`) and running `AI Dictionary: Set Groq API Key`
+3. **Hover over code** in any supported language to see explanations
 
 ## Extension Settings
 
-Include if your extension adds any VS Code settings through the `contributes.configuration` extension point.
-
-For example:
-
 This extension contributes the following settings:
 
-* `myExtension.enable`: Enable/disable this extension.
-* `myExtension.thing`: Set to `blah` to do something.
+| Setting | Description | Default |
+|---|---|---|
+| `ai-powered-code-dictionary.model` | The Groq AI model to use for explanations | `llama-3.1-8b-instant` |
+| `ai-powered-code-dictionary.languages` | Languages that trigger the hover dictionary | `["html", "css", "javascript", "typescript", "python"]` |
+
+### Available Models
+
+| Model | Best for |
+|---|---|
+| `llama-3.1-8b-instant` | Fast, cheap quick explanations (default) |
+| `llama-3.3-70b-versatile` | More detailed and accurate explanations |
+| `mixtral-8x7b-32768` | Good balance of speed and quality |
+| `gemma2-9b-it` | Lightweight and fast |
+
+## Commands
+
+| Command | Description |
+|---|---|
+| `AI Dictionary: Set Groq API Key` | Store your Groq API key securely |
+| `AI Dictionary: Clear Groq API Key` | Remove your stored API key |
+| `AI Dictionary: Show Detailed Explanation` | Open a side panel with a full deep dive on the hovered code element |
 
 ## Known Issues
 
-Calling out known issues can help limit users opening duplicate issues against your extension.
+- Deep dive explanations use `llama-3.3-70b-versatile` regardless of your selected model for best quality
+- Only works on single words/identifiers (not entire lines or selections)
 
 ## Release Notes
 
-Users appreciate release notes as you update your extension.
+### 0.0.1
 
-### 1.0.0
-
-Initial release of ...
-
-### 1.0.1
-
-Fixed issue #.
-
-### 1.1.0
-
-Added features X, Y, and Z.
-
----
-
-## Working with Markdown
-
-You can author your README using Visual Studio Code.  Here are some useful editor keyboard shortcuts:
-
-* Split the editor (`Cmd+\` on macOS or `Ctrl+\` on Windows and Linux)
-* Toggle preview (`Shift+Cmd+V` on macOS or `Shift+Ctrl+V` on Windows and Linux)
-* Press `Ctrl+Space` (Windows, Linux, macOS) to see a list of Markdown snippets
-
-## For more information
-
-* [Visual Studio Code's Markdown Support](http://code.visualstudio.com/docs/languages/markdown)
-* [Markdown Syntax Reference](https://help.github.com/articles/markdown-basics/)
-
-**Enjoy!**
+Initial release:
+- Hover over HTML, CSS, JavaScript, TypeScript, and Python for quick explanations
+- Deep dive panel for detailed explanations
+- Secure API key storage
+- Configurable languages and models
+- 5-minute caching for fast re-hovering
